@@ -1,8 +1,17 @@
 "use client";
 
-import Map, { Marker, Popup, NavigationControl } from "react-map-gl/maplibre";
-import "maplibre-gl/dist/maplibre-gl.css";
+import { useEffect, useRef } from "react";
+import {
+  Map,
+  MapMarker,
+  MarkerContent,
+  MapPopup,
+  MapControls,
+  type MapRef,
+} from "@/components/ui/map";
 import type { Development } from "@/lib/types";
+
+const OPENFREEMAP_POSITRON = "https://tiles.openfreemap.org/styles/positron";
 
 interface Props {
   developments: Development[];
@@ -11,58 +20,78 @@ interface Props {
 }
 
 export function ChicagoMap({ developments, selectedId, onSelect }: Props) {
+  const mapRef = useRef<MapRef>(null);
   const selected = developments.find((d) => d.id === selectedId) ?? null;
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const handleClick = () => onSelect(null);
+    map.on("click", handleClick);
+    return () => {
+      map.off("click", handleClick);
+    };
+  }, [onSelect]);
 
   return (
     <Map
-      initialViewState={{ longitude: -87.6298, latitude: 41.8781, zoom: 11 }}
-      mapStyle="https://tiles.openfreemap.org/styles/positron"
-      style={{ width: "100%", height: "100%" }}
-      onClick={() => onSelect(null)}
+      ref={mapRef}
+      center={[-87.6298, 41.8781]}
+      zoom={11}
+      styles={{ light: OPENFREEMAP_POSITRON, dark: OPENFREEMAP_POSITRON }}
+      className="h-full w-full"
     >
-      <NavigationControl position="top-right" />
+      <MapControls position="top-right" />
       {developments.map((d) => {
         const isNew = d.type.includes("NEW");
         return (
-          <Marker
+          <MapMarker
             key={d.id}
             longitude={d.lng}
             latitude={d.lat}
-            anchor="center"
             onClick={(e) => {
-              e.originalEvent.stopPropagation();
+              e.stopPropagation();
               onSelect(d.id);
             }}
           >
-            <div
-              className={`h-3 w-3 cursor-pointer rounded-full border-2 border-white shadow ${
-                isNew ? "bg-emerald-500" : "bg-amber-500"
-              } ${selectedId === d.id ? "ring-2 ring-blue-500 scale-150" : ""}`}
-            />
-          </Marker>
+            <MarkerContent>
+              <div
+                className={`h-3 w-3 rounded-full border-2 border-white shadow ${
+                  isNew ? "bg-emerald-500" : "bg-amber-500"
+                } ${selectedId === d.id ? "ring-2 scale-150 ring-blue-500" : ""}`}
+              />
+            </MarkerContent>
+          </MapMarker>
         );
       })}
       {selected && (
-        <Popup
+        <MapPopup
           longitude={selected.lng}
           latitude={selected.lat}
-          anchor="bottom"
-          onClose={() => onSelect(null)}
-          closeOnClick={false}
           offset={12}
           maxWidth="320px"
+          closeButton
+          onClose={() => onSelect(null)}
         >
           <div className="text-xs">
-            <div className="font-semibold text-neutral-900">{selected.address || "Unknown address"}</div>
+            <div className="font-semibold">
+              {selected.address || "Unknown address"}
+            </div>
             {selected.cost_usd && (
-              <div className="text-neutral-700">${selected.cost_usd.toLocaleString()}</div>
+              <div className="text-muted-foreground">
+                ${selected.cost_usd.toLocaleString()}
+              </div>
             )}
-            <div className="mt-1 text-neutral-500">{selected.type.replace("PERMIT - ", "")}</div>
+            <div className="text-muted-foreground mt-1">
+              {selected.type.replace("PERMIT - ", "")}
+            </div>
             {selected.description && (
-              <div className="mt-1 max-h-24 overflow-y-auto text-neutral-600">{selected.description}</div>
+              <div className="mt-1 max-h-24 overflow-y-auto">
+                {selected.description}
+              </div>
             )}
           </div>
-        </Popup>
+        </MapPopup>
       )}
     </Map>
   );
